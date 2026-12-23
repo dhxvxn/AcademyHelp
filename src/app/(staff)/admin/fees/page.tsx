@@ -37,7 +37,9 @@ export default async function FeesPage({ searchParams }: { searchParams: SP }) {
       `Hello${s.parent_name ? " " + s.parent_name : ""}, a gentle reminder from ${settings.academyName}: ${s.name}'s fees are due (${s.fee.unpaidMonths.map(monthLabel).join(", ")}). ` +
         (online
           ? `You can pay online here and it updates automatically: ${base}/p/${s.view_token}`
-          : `Please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group. Status: ${base}/p/${s.view_token}`) +
+          : settings.upiId
+            ? `You can pay with the "Pay by UPI" button here (it adds "No. ${s.student_no}" to the note): ${base}/p/${s.view_token} Please share the screenshot in the group after paying.`
+            : `Please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group. Status: ${base}/p/${s.view_token}`) +
         (settings.parentPin && parentPinHint(s) ? " " + parentPinHint(s) : ""),
       settings.countryCode,
     );

@@ -12,6 +12,8 @@ import { feeStatus } from "@/lib/fees";
 import { getSettings } from "@/lib/settings";
 import { one, type SP } from "@/lib/nav";
 import { onlinePaymentsEnabled, syncOpenLinks } from "@/lib/razorpay";
+import { upiNote, upiPayLink } from "@/lib/upi";
+import { CopyButton } from "@/components/ClientBits";
 
 export const metadata: Metadata = {
   title: "Attendance",
@@ -98,6 +100,8 @@ export default async function ParentView({ params, searchParams }: { params: Pro
     return <PinGate academy={settings.academyName} token={token} hint={gateHint(s)} state={one(sp.pin)} />;
   }
   const online = onlinePaymentsEnabled();
+  const payOnline = online && s.active && s.monthly_fee > 0;
+  const payUpi = !!settings.upiId && s.active;
   // A payment may have gone through without its confirmation reaching us yet: check open links.
   if (online) await syncOpenLinks(s.id, 48);
   const paidFlag = one(sp.paid);
@@ -159,14 +163,30 @@ export default async function ParentView({ params, searchParams }: { params: Pro
 
       <div className="fee-banner" style={bannerStyle}>
         {fee.label}
-        {fee.state !== "cleared" && online && s.active && s.monthly_fee > 0 ? (
+        {fee.state !== "cleared" && payOnline && (
           <form method="post" action={`/p/${token}/pay`} style={{ marginTop: 10 }}>
             <button className="btn btn-primary btn-block" type="submit">Pay fees online (UPI, GPay, PhonePe, card)</button>
             <small style={{ marginTop: 6 }}>Paid online? This page updates to “Fees cleared” by itself. No screenshot needed.</small>
           </form>
-        ) : fee.state !== "cleared" ? (
+        )}
+        {fee.state !== "cleared" && payUpi && (
+          <div style={{ marginTop: 10 }}>
+            <a className={payOnline ? "btn btn-block" : "btn btn-primary btn-block"} href={upiPayLink(settings.upiId, settings.academyName, upiNote(s.student_no, s.name))}>
+              Pay by UPI
+            </a>
+            <small style={{ marginTop: 6 }}>
+              Opens your UPI app with “No. {s.student_no}” already in the note. Type the fee amount, pay, then share the screenshot in the academy group.
+              If the button doesn&apos;t open an app, pay to this UPI ID and write “No. {s.student_no}” in the note:
+            </small>
+            <div className="row" style={{ marginTop: 6 }}>
+              <span className="linkbox">{settings.upiId}</span>
+              <CopyButton text={settings.upiId} label="Copy UPI ID" />
+            </div>
+          </div>
+        )}
+        {fee.state !== "cleared" && !payOnline && !payUpi && (
           <small>When paying, write “No. {s.student_no}” in the UPI note and share the screenshot in the academy group.</small>
-        ) : null}
+        )}
       </div>
 
       <div className="card">

@@ -14,6 +14,7 @@ import { StudentFields } from "../StudentForm";
 import { deleteStudent, resetParentLink, unlockParentPin, updateStudent } from "../../student-actions";
 import { describePin, parentPinHint, pinFor, throttleKey } from "@/lib/parentPin";
 import { lockedUntil } from "@/lib/throttle";
+import { upiMessageLine } from "@/lib/upi";
 import { markPaid, undoPayment } from "../../fee-actions";
 
 type Pay = { month: string; amount: number; method: string; reference: string; paid_on: string; by: string | null };
@@ -65,10 +66,16 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
     `You can see ${s.name}'s attendance and fee status any time here: ${url}${pinHint}\n` +
     (online
       ? `You can also pay fees online from that page, and it updates automatically.`
-      : `When paying fees, please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group.`);
+      : settings.upiId
+        ? upiMessageLine(s.student_no)
+        : `When paying fees, please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group.`);
   const remindText =
     `Hello${s.parent_name ? " " + s.parent_name : ""}, a gentle reminder from ${settings.academyName}: ${s.name}'s fees are due (${fee.unpaidMonths.map(monthLabel).join(", ")}). ` +
-    (online ? `You can pay online here: ${url}` : `Please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group. Status: ${url}`) +
+    (online
+      ? `You can pay online here: ${url}`
+      : settings.upiId
+        ? `You can pay with the "Pay by UPI" button here (it adds "No. ${s.student_no}" to the note): ${url} Please share the screenshot in the group after paying.`
+        : `Please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group. Status: ${url}`) +
     pinHint;
   const presentCount = att.filter((a) => a.status === "present").length;
   const back = `/admin/students/${s.id}`;

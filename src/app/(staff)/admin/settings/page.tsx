@@ -4,11 +4,15 @@ import { go, str, type SP } from "@/lib/nav";
 import { Flash } from "@/components/Flash";
 import { baseUrl } from "@/lib/nav";
 import { onlinePaymentsEnabled } from "@/lib/razorpay";
+import { isUpiId } from "@/lib/upi";
 
 async function save(fd: FormData) {
   "use server";
   await requireHead();
+  const upiId = str(fd, "upiId", 120).replace(/\s/g, "");
+  if (upiId && !isUpiId(upiId)) go("/admin/settings", { err: `“${upiId}” doesn't look like a UPI ID. It should look like name@bank, e.g. sunriseacademy@okaxis.` });
   await saveSettings({
+    upiId,
     academyName: str(fd, "academyName", 80) || "Academy",
     feeDueDay: String(clampInt(fd.get("feeDueDay"), 1, 28, 10)),
     assistantEditDays: String(clampInt(fd.get("assistantEditDays"), 1, 60, 3)),
@@ -53,6 +57,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
             <option value="off">Off: anyone with the link can open it</option>
           </select>
           <small>The PIN is the last 4 digits of the parent&apos;s WhatsApp number, or the child&apos;s birthday (DDMM) if you choose that on the student&apos;s page. A forwarded link alone then isn&apos;t enough.</small>
+        </div>
+        <div className="field">
+          <label htmlFor="upiId">Academy UPI ID for the “Pay by UPI” button (optional)</label>
+          <input id="upiId" name="upiId" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="e.g. sunriseacademy@okaxis" defaultValue={s.upiId} />
+          <small>
+            Parents whose fees are due get a button that opens their UPI app with this ID and their student number already in the note. The amount is left for them to type, so the page still never shows amounts.
+            Use a business (merchant) UPI ID: some UPI apps refuse payments started from a link to a personal UPI ID. Leave empty to hide the button.
+          </small>
         </div>
         <button className="btn btn-primary" type="submit">Save</button>
       </form>
