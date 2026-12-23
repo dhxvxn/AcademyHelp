@@ -6,6 +6,8 @@ export type Settings = {
   feeDueDay: number; // day of month after which an unpaid month counts as overdue
   assistantEditDays: number; // how many days back an assistant may mark (1 = today only)
   countryCode: string; // for WhatsApp links, e.g. 91
+  parentPin: boolean; // parents enter a 4-digit PIN before their child's page opens
+  upiId: string; // academy's UPI ID for the parent page's "Pay by UPI" button; empty = no button
 };
 
 const DEFAULTS: Settings = {
@@ -13,6 +15,8 @@ const DEFAULTS: Settings = {
   feeDueDay: 10,
   assistantEditDays: 3,
   countryCode: "91",
+  parentPin: true,
+  upiId: "",
 };
 
 export async function getSettings(): Promise<Settings> {
@@ -23,6 +27,8 @@ export async function getSettings(): Promise<Settings> {
     feeDueDay: clampInt(map.feeDueDay, 1, 28, DEFAULTS.feeDueDay),
     assistantEditDays: clampInt(map.assistantEditDays, 1, 60, DEFAULTS.assistantEditDays),
     countryCode: (map.countryCode || DEFAULTS.countryCode).replace(/\D/g, "") || DEFAULTS.countryCode,
+    parentPin: map.parentPin ? map.parentPin !== "off" : DEFAULTS.parentPin,
+    upiId: map.upiId || DEFAULTS.upiId,
   };
 }
 

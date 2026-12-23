@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { currentUser, loginBlocked, loginFailed, loginSucceeded, startSession, verifyLogin } from "@/lib/auth";
+import { currentUser, startSession, verifyLogin } from "@/lib/auth";
+import { LOGIN_LIMITS, clearFailures, lockedUntil, recordFailure } from "@/lib/throttle";
 import { q1 } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { go, str, type SP } from "@/lib/nav";
@@ -9,13 +10,14 @@ async function login(fd: FormData) {
   "use server";
   const username = str(fd, "username", 60).toLowerCase();
   const password = String(fd.get("password") ?? "");
-  if (loginBlocked(username)) go("/login", { err: "Too many attempts. Try again in 15 minutes." });
+  const key = `login:${username}`;
+  if (await lockedUntil(key)) go("/login", { err: "Too many wrong tries. Try again later." });
   const user = await verifyLogin(username, password);
   if (!user) {
-    loginFailed(username);
-    go("/login", { err: "Wrong user ID or password." });
+    const locked = await recordFailure(key, LOGIN_LIMITS);
+    go("/login", { err: locked ? "Too many wrong tries. Try again later." : "Wrong user ID or password." });
   }
-  loginSucceeded(username);
+  await clearFailures(key);
   await startSession(user);
   redirect("/");
 }

@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { q, q1 } from "@/lib/db";
+import { currentUser } from "@/lib/auth";
+import { PASS_COOKIE, gateHint, givePass, hasPass, pinFor, pinMatches, throttleKey, type PinStudent } from "@/lib/parentPin";
+import { PIN_LIMITS, clearFailures, lockedUntil, recordFailure } from "@/lib/throttle";
+import { go } from "@/lib/nav";
 import { addMonths, currentMonth, daysInMonth, isMonth, monthLabel, today, weekday } from "@/lib/dates";
 import { feeStatus } from "@/lib/fees";
 import { getSettings } from "@/lib/settings";
 import { one, type SP } from "@/lib/nav";
 import { onlinePaymentsEnabled, syncOpenLinks } from "@/lib/razorpay";
+import { upiNote, upiPayLink } from "@/lib/upi";
+import { CopyButton } from "@/components/ClientBits";
 
 export const metadata: Metadata = {
   title: "Attendance",
@@ -14,22 +21,87 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-// Parent view: read-only, no sign-in. Shows attendance and Cleared/Due, never amounts or payment details.
-export default async function ParentView({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: SP }) {
-  const { token } = await params;
-  const sp = await searchParams;
-  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) notFound();
+const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
-  const s = await q1<{ id: number; name: string; student_no: string; fees_from: string; active: boolean; monthly_fee: number; batch_name: string | null; schedule: string | null; created: string }>(
-    `select s.id, s.name, s.student_no, s.fees_from, s.active, s.monthly_fee, b.name as batch_name, b.schedule,
-            to_char(s.created_at, 'YYYY-MM') as created
+type ParentStudent = PinStudent & {
+  student_no: string; fees_from: string; active: boolean; monthly_fee: number;
+  batch_name: string | null; schedule: string | null; created: string;
+};
+
+async function studentByToken(token: string) {
+  if (!TOKEN_RE.test(token)) return undefined;
+  return q1<ParentStudent>(
+    `select s.id, s.name, s.student_no, s.fees_from, s.active, s.monthly_fee, s.parent_phone, s.pin_type, s.birthday_ddmm,
+            b.name as batch_name, b.schedule, to_char(s.created_at, 'YYYY-MM') as created
        from students s left join batches b on b.id = s.batch_id where s.view_token = $1`,
     [token],
   );
+}
+
+async function checkPin(fd: FormData) {
+  "use server";
+  const token = String(fd.get("token") ?? "");
+  const s = await studentByToken(token);
+  if (!s) notFound();
+  const page = `/p/${token}`;
+  const pin = pinFor(s);
+  if (!pin) go(page);
+  const key = throttleKey(s.id);
+  if (await lockedUntil(key)) go(`${page}?pin=locked`);
+  if (pinMatches(pin, String(fd.get("pin") ?? ""))) {
+    await clearFailures(key);
+    await givePass(s.id, token, pin);
+    go(page);
+  }
+  const locked = await recordFailure(key, PIN_LIMITS);
+  go(`${page}?pin=${locked ? "locked" : "wrong"}`);
+}
+
+function PinGate({ academy, token, hint, state }: { academy: string; token: string; hint: string; state?: string }) {
+  return (
+    <main className="wrap narrow">
+      <div style={{ height: "6vh" }} />
+      <p className="muted" style={{ margin: "8px 0 2px" }}>{academy}</p>
+      <h1>Enter PIN</h1>
+      <div className="card">
+        {state === "wrong" && <div className="flash flash-bad" role="alert">That PIN didn&apos;t match. Please try again.</div>}
+        {state === "locked" && (
+          <div className="flash flash-bad" role="alert">Too many wrong tries, so this link is paused for now. Please try again later, or ask the academy.</div>
+        )}
+        <form action={checkPin}>
+          <input type="hidden" name="token" value={token} />
+          <div className="field">
+            <label htmlFor="pin">{hint}</label>
+            <input id="pin" name="pin" type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" required autoFocus
+              style={{ fontSize: "1.5rem", letterSpacing: ".4em", textAlign: "center" }} />
+          </div>
+          <button className="btn btn-primary btn-block" type="submit">Open</button>
+        </form>
+      </div>
+      <p className="muted" style={{ fontSize: ".8rem", textAlign: "center" }}>
+        You only need to do this once on this phone.
+      </p>
+    </main>
+  );
+}
+
+// Parent view: read-only, opened with a 4-digit PIN (when switched on). Shows attendance and
+// Cleared/Due, never amounts or payment details.
+export default async function ParentView({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: SP }) {
+  const { token } = await params;
+  const sp = await searchParams;
+  const s = await studentByToken(token);
   if (!s) notFound();
 
   const settings = await getSettings();
+  const viewer = await currentUser();
+  const headView = viewer?.role === "head";
+  if (settings.parentPin && !headView && !(await hasPass((await cookies()).get(PASS_COOKIE)?.value, s, token))) {
+    return <PinGate academy={settings.academyName} token={token} hint={gateHint(s)} state={one(sp.pin)} />;
+  }
   const online = onlinePaymentsEnabled();
+  const payOnline = online && s.active && s.monthly_fee > 0;
+  const payUpi = !!settings.upiId && s.active;
   // A payment may have gone through without its confirmation reaching us yet: check open links.
   if (online) await syncOpenLinks(s.id, 48);
   const paidFlag = one(sp.paid);
@@ -74,6 +146,9 @@ export default async function ParentView({ params, searchParams }: { params: Pro
         {s.schedule ? ` · ${s.schedule}` : ""}
       </p>
 
+      {headView && settings.parentPin && pinFor(s) && (
+        <div className="flash flash-info">You&apos;re signed in as a head coach, so no PIN was asked. Parents enter their PIN once per phone.</div>
+      )}
       {!s.active && <div className="flash flash-info">This student is no longer active at the academy.</div>}
 
       {paidFlag === "1" && fee.state === "cleared" && (
@@ -88,14 +163,30 @@ export default async function ParentView({ params, searchParams }: { params: Pro
 
       <div className="fee-banner" style={bannerStyle}>
         {fee.label}
-        {fee.state !== "cleared" && online && s.active && s.monthly_fee > 0 ? (
+        {fee.state !== "cleared" && payOnline && (
           <form method="post" action={`/p/${token}/pay`} style={{ marginTop: 10 }}>
             <button className="btn btn-primary btn-block" type="submit">Pay fees online (UPI, GPay, PhonePe, card)</button>
             <small style={{ marginTop: 6 }}>Paid online? This page updates to “Fees cleared” by itself. No screenshot needed.</small>
           </form>
-        ) : fee.state !== "cleared" ? (
+        )}
+        {fee.state !== "cleared" && payUpi && (
+          <div style={{ marginTop: 10 }}>
+            <a className={payOnline ? "btn btn-block" : "btn btn-primary btn-block"} href={upiPayLink(settings.upiId, settings.academyName, upiNote(s.student_no, s.name))}>
+              Pay by UPI
+            </a>
+            <small style={{ marginTop: 6 }}>
+              Opens your UPI app with “No. {s.student_no}” already in the note. Type the fee amount, pay, then share the screenshot in the academy group.
+              If the button doesn&apos;t open an app, pay to this UPI ID and write “No. {s.student_no}” in the note:
+            </small>
+            <div className="row" style={{ marginTop: 6 }}>
+              <span className="linkbox">{settings.upiId}</span>
+              <CopyButton text={settings.upiId} label="Copy UPI ID" />
+            </div>
+          </div>
+        )}
+        {fee.state !== "cleared" && !payOnline && !payUpi && (
           <small>When paying, write “No. {s.student_no}” in the UPI note and share the screenshot in the academy group.</small>
-        ) : null}
+        )}
       </div>
 
       <div className="card">

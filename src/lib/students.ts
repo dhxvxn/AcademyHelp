@@ -17,6 +17,8 @@ export type StudentRow = {
   active: boolean;
   view_token: string;
   notes: string;
+  pin_type: string;
+  birthday_ddmm: string;
 };
 
 export type StudentWithFees = StudentRow & {
