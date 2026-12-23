@@ -6,13 +6,14 @@ Attendance and fee tracking for a coaching academy, built for sharing on WhatsAp
 |---|---|---|
 | **Head coach** | User ID + password | Everything: students, batches, coaches, attendance for any date, fees with amounts, settings |
 | **Assistant coach** | User ID + password (made by a head coach) | Mark attendance for their own batches only, for today and the last few days (set in Settings). No fee information at all. |
-| **Parent** | A private link per child, sent on WhatsApp. No sign-in. | See their own child's attendance calendar and "Fees cleared" / "Fees due: Nov, Dec". Never amounts. |
+| **Parent** | A private link per child, sent on WhatsApp, opened with a 4-digit PIN once per phone. No account. | See their own child's attendance calendar and "Fees cleared" / "Fees due: Nov, Dec". Never amounts. |
 
 ## Daily use
 
 - **Attendance:** Coach opens the site → *Attendance* → picks the batch → taps P / A / E (or "Mark unmarked as present") → *Save*.
 - **Fees:** A parent posts a UPI screenshot in the group with the student number in the note. The head coach opens *Fees*, types the number, checks the money arrived in the bank app, and taps **Mark paid**. The parent's page shows "Fees cleared" right away. Use *Other…* for cash, a different amount, a UPI reference or a waiver.
 - **Sending parent links:** *Students* → open a student → **Send on WhatsApp**. This opens WhatsApp with the parent's number and a message that has the link in it. If a link gets forwarded, tap **Reset link** to stop the old one working and send the new one.
+- **Parent PIN:** The first time a phone opens a parent link, it asks for a 4-digit PIN: the last 4 digits of the parent's WhatsApp number. The WhatsApp message tells the parent this, but never contains the PIN itself, so a forwarded link alone isn't enough. If other parents in the group might know a family's number, choose **Child's birthday (DDMM)** in that student's details instead (only day and month are kept). The student's page shows each family's PIN. Five wrong tries pause the link for 15 minutes, and 15 in a day pause it for the rest of that day; a head coach can **Unlock** it from the student's page. Resetting the link or changing the PIN asks every phone again. Turn the PIN off in *Settings* if you don't want it. A signed-in head coach can open any parent page without the PIN.
 
 ## Online payments (optional, Razorpay)
 
@@ -68,7 +69,8 @@ Open http://localhost:3000. With no `DATABASE_URL`, data is kept in a local `.da
 
 - Passwords are hashed with bcrypt. Sign-in cookies are signed and http-only. Changing or resetting a password signs that person out everywhere, and so does deactivating a coach.
 - Every server action checks the role again, so an assistant can't record fees or mark another batch even with a hand-made request.
-- Parent links are random 22-character tokens that can't be guessed. They work like passwords: anyone holding one can view that child's page. Pages carry `noindex` and `no-referrer`.
+- Parent links are random 22-character tokens that can't be guessed. With the PIN on (the default), someone holding a forwarded link also needs the PIN. The PIN is only 4 digits, so it keeps out strangers, not someone who knows the parent's number or the child's birthday. Wrong tries are counted in the database, so the limits hold on Vercel too. Pages carry `noindex` and `no-referrer`.
+- Coach sign-in also locks after repeated wrong passwords (8 tries: 15 minutes), counted in the database.
 - Children's data: in India the DPDP Act 2023 requires parents' consent before processing a child's data. Tell parents what is stored (name, attendance, fee status) when you share their link.
 
 ## Not built yet

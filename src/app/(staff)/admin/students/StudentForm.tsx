@@ -45,6 +45,20 @@ export function StudentFields({
           <input id="fees_from" name="fees_from" type="month" defaultValue={s?.fees_from ?? currentMonth()} />
         </div>
         <div className="field">
+          <label htmlFor="pin_type">Parent page PIN</label>
+          <select id="pin_type" name="pin_type" defaultValue={s?.pin_type === "birthday" ? "birthday" : "phone"}>
+            <option value="phone">Last 4 digits of the parent&apos;s number</option>
+            <option value="birthday">Child&apos;s birthday (DDMM)</option>
+          </select>
+          <small>Use the birthday if other parents in the group might know this family&apos;s number.</small>
+        </div>
+        <div className="field">
+          <label htmlFor="birthday">Child&apos;s birthday, day and month (only for the birthday PIN)</label>
+          <input id="birthday" name="birthday" type="text" inputMode="numeric" placeholder="DD/MM, e.g. 15/08" maxLength={5}
+            defaultValue={s?.birthday_ddmm ? `${s.birthday_ddmm.slice(0, 2)}/${s.birthday_ddmm.slice(2)}` : ""} />
+          <small>No birth year is needed or kept.</small>
+        </div>
+        <div className="field">
           <label htmlFor="notes">Notes (only coaches see)</label>
           <textarea id="notes" name="notes" defaultValue={s?.notes} />
         </div>

@@ -12,7 +12,7 @@ export type User = { id: number; name: string; username: string; role: Role };
 const COOKIE = "academy_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
-function secret(): Uint8Array {
+export function secret(): Uint8Array {
   const s = process.env.SESSION_SECRET;
   if (s && s.length >= 16) return new TextEncoder().encode(s);
   if (process.env.NODE_ENV === "production") {
@@ -84,21 +84,6 @@ export async function allowedBatchIds(u: User): Promise<number[]> {
       ? await q<{ id: number }>("select id from batches")
       : await q<{ id: number }>("select batch_id as id from coach_batches where user_id = $1", [u.id]);
   return rows.map((r) => r.id);
-}
-
-// Simple login throttle: 8 failed tries per username per 15 minutes (per server instance).
-const failures = new Map<string, { n: number; until: number }>();
-export function loginBlocked(username: string) {
-  const f = failures.get(username);
-  return !!f && f.n >= 8 && f.until > Date.now();
-}
-export function loginFailed(username: string) {
-  const f = failures.get(username);
-  const fresh = !f || f.until < Date.now();
-  failures.set(username, { n: fresh ? 1 : f!.n + 1, until: Date.now() + 15 * 60_000 });
-}
-export function loginSucceeded(username: string) {
-  failures.delete(username);
 }
 
 export async function verifyLogin(username: string, password: string) {

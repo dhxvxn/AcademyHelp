@@ -5,6 +5,7 @@ import { addMonths, currentMonth, isMonth, monthLabel, today } from "@/lib/dates
 import { rupees } from "@/lib/fees";
 import { studentsWithFees, feeChipClass, feeChipText } from "@/lib/students";
 import { baseUrl, one, waLink, type SP } from "@/lib/nav";
+import { parentPinHint } from "@/lib/parentPin";
 import { getSettings } from "@/lib/settings";
 import { onlinePaymentsEnabled } from "@/lib/razorpay";
 import { OnlinePanel } from "../OnlinePanel";
@@ -36,7 +37,8 @@ export default async function FeesPage({ searchParams }: { searchParams: SP }) {
       `Hello${s.parent_name ? " " + s.parent_name : ""}, a gentle reminder from ${settings.academyName}: ${s.name}'s fees are due (${s.fee.unpaidMonths.map(monthLabel).join(", ")}). ` +
         (online
           ? `You can pay online here and it updates automatically: ${base}/p/${s.view_token}`
-          : `Please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group. Status: ${base}/p/${s.view_token}`),
+          : `Please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group. Status: ${base}/p/${s.view_token}`) +
+        (settings.parentPin && parentPinHint(s) ? " " + parentPinHint(s) : ""),
       settings.countryCode,
     );
   const paidMap = new Map(pays.map((p) => [p.student_id, p]));

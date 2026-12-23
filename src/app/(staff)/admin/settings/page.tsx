@@ -13,6 +13,7 @@ async function save(fd: FormData) {
     feeDueDay: String(clampInt(fd.get("feeDueDay"), 1, 28, 10)),
     assistantEditDays: String(clampInt(fd.get("assistantEditDays"), 1, 60, 3)),
     countryCode: str(fd, "countryCode", 4).replace(/\D/g, "") || "91",
+    parentPin: fd.get("parentPin") === "off" ? "off" : "on",
   });
   go("/admin/settings", { ok: "Settings saved." });
 }
@@ -44,6 +45,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
           <label>Country code for WhatsApp links</label>
           <input name="countryCode" type="text" inputMode="numeric" defaultValue={s.countryCode} />
           <small>Added in front of 10-digit phone numbers. India is 91.</small>
+        </div>
+        <div className="field">
+          <label htmlFor="parentPin">PIN on parent pages</label>
+          <select id="parentPin" name="parentPin" defaultValue={s.parentPin ? "on" : "off"}>
+            <option value="on">On: parents enter a 4-digit PIN once per phone</option>
+            <option value="off">Off: anyone with the link can open it</option>
+          </select>
+          <small>The PIN is the last 4 digits of the parent&apos;s WhatsApp number, or the child&apos;s birthday (DDMM) if you choose that on the student&apos;s page. A forwarded link alone then isn&apos;t enough.</small>
         </div>
         <button className="btn btn-primary" type="submit">Save</button>
       </form>

@@ -11,7 +11,9 @@ import { onlinePaymentsEnabled } from "@/lib/razorpay";
 import { Flash } from "@/components/Flash";
 import { ConfirmButton, CopyButton } from "@/components/ClientBits";
 import { StudentFields } from "../StudentForm";
-import { deleteStudent, resetParentLink, updateStudent } from "../../student-actions";
+import { deleteStudent, resetParentLink, unlockParentPin, updateStudent } from "../../student-actions";
+import { describePin, parentPinHint, pinFor, throttleKey } from "@/lib/parentPin";
+import { lockedUntil } from "@/lib/throttle";
 import { markPaid, undoPayment } from "../../fee-actions";
 
 type Pay = { month: string; amount: number; method: string; reference: string; paid_on: string; by: string | null };
@@ -46,6 +48,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
     ),
   ]);
   const online = onlinePaymentsEnabled();
+  const pin = settings.parentPin ? pinFor(s) : null;
+  const pinHint = pin ? " " + parentPinHint(s) : "";
+  const pinLocked = pin ? await lockedUntil(throttleKey(s.id)) : null;
 
   const fee = feeStatus(s.fees_from, pays.map((p) => p.month), settings.feeDueDay);
   const now = currentMonth();
@@ -57,13 +62,14 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   const url = `${await baseUrl()}/p/${s.view_token}`;
   const waText =
     `Hello${s.parent_name ? " " + s.parent_name : ""}, this is ${settings.academyName}. ` +
-    `You can see ${s.name}'s attendance and fee status any time here: ${url}\n` +
+    `You can see ${s.name}'s attendance and fee status any time here: ${url}${pinHint}\n` +
     (online
       ? `You can also pay fees online from that page, and it updates automatically.`
       : `When paying fees, please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group.`);
   const remindText =
     `Hello${s.parent_name ? " " + s.parent_name : ""}, a gentle reminder from ${settings.academyName}: ${s.name}'s fees are due (${fee.unpaidMonths.map(monthLabel).join(", ")}). ` +
-    (online ? `You can pay online here: ${url}` : `Please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group. Status: ${url}`);
+    (online ? `You can pay online here: ${url}` : `Please write "No. ${s.student_no}" in the UPI note and share the screenshot in the group. Status: ${url}`) +
+    pinHint;
   const presentCount = att.filter((a) => a.status === "present").length;
   const back = `/admin/students/${s.id}`;
 
@@ -85,8 +91,29 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
       <div className="card">
         <h2>Parent link</h2>
         <p className="muted" style={{ fontSize: ".9rem" }}>
-          Anyone with this link can see {s.name}&apos;s attendance and whether fees are cleared or due (never amounts). No sign-in needed.
+          The link shows {s.name}&apos;s attendance and whether fees are cleared or due (never amounts).{" "}
+          {pin
+            ? <>Parents open it with a PIN, once per phone: <b>{describePin(s)}</b>.</>
+            : settings.parentPin
+              ? null
+              : <>PIN is off in Settings, so anyone with the link can open it.</>}
         </p>
+        {settings.parentPin && !pin && (
+          <div className="flash flash-bad" role="alert">
+            No PIN for this family: anyone with the link can open it. Add the parent&apos;s WhatsApp number{s.pin_type === "birthday" ? " or the child's birthday" : ""} in Details below.
+          </div>
+        )}
+        {pinLocked && (
+          <div className="flash flash-bad" role="alert">
+            <div className="row spread">
+              <span>Locked after too many wrong PIN tries, until {pinLocked.toLocaleString("en-IN", { timeZone: process.env.APP_TIMEZONE || "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}. If the parent didn&apos;t do this, someone else may have the link: consider Reset link.</span>
+              <form action={unlockParentPin}>
+                <input type="hidden" name="id" value={s.id} />
+                <button className="btn btn-sm" type="submit">Unlock</button>
+              </form>
+            </div>
+          </div>
+        )}
         <div className="linkbox" style={{ marginBottom: 10 }}>{url}</div>
         <div className="row">
           <a className="btn btn-sm btn-wa" href={waLink(s.parent_phone, waText, settings.countryCode)} target="_blank" rel="noopener noreferrer">

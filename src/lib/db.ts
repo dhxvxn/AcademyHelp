@@ -96,6 +96,20 @@ create table if not exists online_payments (
   paid_at timestamptz
 );
 create index if not exists online_payments_student_idx on online_payments(student_id, status);
+
+-- Parent page PIN: last 4 digits of the parent's number by default, or the child's birthday (DDMM).
+-- Only day and month are stored, never the birth year.
+alter table students add column if not exists pin_type text not null default 'phone';
+alter table students add column if not exists birthday_ddmm text not null default '';
+
+-- Wrong-guess counter for parent PINs and coach logins. Kept in the database so it holds
+-- across server restarts and serverless instances.
+create table if not exists throttle (
+  key text primary key,
+  fails int not null default 0,
+  window_start timestamptz not null default now(),
+  locked_until timestamptz
+);
 `;
 
 async function makeRunner(): Promise<Runner> {
